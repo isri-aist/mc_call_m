@@ -301,6 +301,89 @@ TEST_F(CallMTest, ChassisCollidesWithEveryMovingArmLink)
   }
 }
 
+using BodyPair = std::pair<std::string, std::string>;
+
+/** \p a and \p b as an unordered body pair (a pair and its swap are the same pair). */
+BodyPair unordered(const std::string & a, const std::string & b)
+{
+  return a < b ? BodyPair{a, b} : BodyPair{b, a};
+}
+
+/** Self-collision pairs as unordered body pairs. */
+std::vector<BodyPair> unorderedPairs(const std::vector<mc_rbdyn::Collision> & cols)
+{
+  std::vector<BodyPair> out;
+  for(const auto & c : cols)
+  {
+    out.push_back(unordered(c.body1, c.body2));
+  }
+  return out;
+}
+
+// RobotModule::connect keeps the self-collisions of both modules: the TriOrb's unchanged and the UR5e's with the
+// `ur5e_` prefix. CallM must add its base-vs-arm pairs to those lists, not replace them, in both the minimal and the
+// common set, and must not list a pair twice.
+TEST_F(CallMTest, SelfCollisionsKeepConnectedModulePairsAndAddBaseVsArm)
+{
+  // What connect() alone gives, with the parameters callm.h documents.
+  const auto connected = triorb_->connect(*ur5e_, callm::MOUNT_BODY, callm::ARM_MOUNT_BODY, callm::ARM_PREFIX,
+                                          mc_rbdyn::RobotModule::ConnectionParameters{}
+                                              .name(callm::ROBOT_NAME)
+                                              .jointType(rbd::Joint::Type::Fixed)
+                                              .X_this_connection(callm::mountTransform())
+                                              .X_other_connection(sva::PTransformd::Identity()));
+  // The UR5e defines its own pairs (the TriOrb defines none); connect must have prefixed them.
+  ASSERT_FALSE(ur5e_->minimalSelfCollisions().empty());
+  ASSERT_FALSE(ur5e_->commonSelfCollisions().empty());
+  for(const auto & c : ur5e_->commonSelfCollisions())
+  {
+    const auto expected = unordered(prefixed(c.body1), prefixed(c.body2));
+    const auto pairs = unorderedPairs(connected.commonSelfCollisions());
+    ASSERT_NE(std::find(pairs.begin(), pairs.end(), expected), pairs.end())
+        << "connect() dropped UR5e pair " << c.body1 << "/" << c.body2;
+  }
+
+  auto rm = load(callm::MODULE_NAME);
+  ASSERT_NE(rm, nullptr);
+
+  const std::vector<std::string> armLinks = {"upper_arm_link", "forearm_link", "wrist_1_link", "wrist_2_link",
+                                             "wrist_3_link"};
+  struct Set
+  {
+    const char * name;
+    const std::vector<mc_rbdyn::Collision> & fromConnect;
+    const std::vector<mc_rbdyn::Collision> & inCallM;
+  };
+  for(const auto & set : {Set{"minimal", connected.minimalSelfCollisions(), rm->minimalSelfCollisions()},
+                          Set{"common", connected.commonSelfCollisions(), rm->commonSelfCollisions()}})
+  {
+    SCOPED_TRACE(set.name);
+    // Every pair connect() produced is still there, with its distances.
+    for(const auto & c : set.fromConnect)
+    {
+      EXPECT_NE(std::find(set.inCallM.begin(), set.inCallM.end(), c), set.inCallM.end())
+          << set.name << " self-collisions lost the connected module's pair " << c;
+    }
+    // CallM's lists begin with connect()'s lists, unchanged and in order.
+    ASSERT_GE(set.inCallM.size(), set.fromConnect.size());
+    EXPECT_TRUE(std::equal(set.fromConnect.begin(), set.fromConnect.end(), set.inCallM.begin()))
+        << set.name << " self-collisions do not start with the connected module's pairs";
+    // The base-vs-arm pairs are added.
+    const auto pairs = unorderedPairs(set.inCallM);
+    for(const auto & link : armLinks)
+    {
+      const auto expected = unordered(callm::CHASSIS_BODY, prefixed(link));
+      EXPECT_NE(std::find(pairs.begin(), pairs.end(), expected), pairs.end())
+          << set.name << " self-collisions have no pair " << callm::CHASSIS_BODY << "/" << prefixed(link);
+    }
+    // No pair is listed twice.
+    std::set<BodyPair> unique(pairs.begin(), pairs.end());
+    EXPECT_EQ(unique.size(), pairs.size()) << set.name << " self-collisions list a pair more than once";
+    // Nothing else: exactly connect()'s pairs plus the base-vs-arm pairs.
+    EXPECT_EQ(set.inCallM.size(), set.fromConnect.size() + armLinks.size());
+  }
+}
+
 /** Smallest controller on a robot module: MCController's constructor builds the solver and its self-collisions. */
 struct MinimalController : public mc_control::MCController
 {
