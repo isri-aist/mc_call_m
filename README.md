@@ -19,9 +19,10 @@ the CallM test controller used to set by hand. The robot is fixed-base: the
 base moves through its planar joints `base_x`, `base_y`, `base_yaw`, which come
 first in the joint order, followed by the six `ur5e_` joints.
 
-Self-collisions: the UR5e's own pairs (prefixed), plus the TriOrb `mount`
-link against `ur5e_upper_arm_link`, `ur5e_forearm_link` and
-`ur5e_wrist_{1,2,3}_link`.
+Self-collisions: the minimal and common lists keep the pairs the connected
+modules bring (the UR5e's own, prefixed), and add to each the TriOrb chassis
+link `base` against `ur5e_upper_arm_link`, `ur5e_forearm_link` and
+`ur5e_wrist_{1,2,3}_link` (`mount` has no geometry).
 
 ## How URI uses it
 

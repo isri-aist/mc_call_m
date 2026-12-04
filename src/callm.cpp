@@ -45,12 +45,14 @@ const std::vector<std::string> ARM_LINKS_NEAR_BASE = {"upper_arm_link", "forearm
 
 CallMRobotModule::CallMRobotModule() : mc_rbdyn::RobotModule(makeCallM())
 {
-  // connect() keeps each module's own self-collisions (the UR5e's, prefixed) but adds no pair between the two.
+  // connect() keeps each module's own self-collisions (the UR5e's, prefixed) but adds no pair between the two, so the
+  // base-vs-arm pairs are appended to each list without duplicating any.
   for(const auto & link : ARM_LINKS_NEAR_BASE)
   {
-    _minimalSelfCollisions.push_back({callm::CHASSIS_BODY, callm::ARM_PREFIX + link, 0.01, 0.001, 0.0});
+    const mc_rbdyn::Collision pair{callm::CHASSIS_BODY, callm::ARM_PREFIX + link, 0.01, 0.001, 0.0};
+    _minimalSelfCollisions.push_back(pair);
+    _commonSelfCollisions.push_back(pair);
   }
-  _commonSelfCollisions = _minimalSelfCollisions;
 }
 
 } // namespace mc_robots
