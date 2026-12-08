@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 
 set(PROJECT_NAME mc_callm)
 set(PROJECT_DESCRIPTION "CallM (UR5e on a TriOrb base) robot module for mc_rtc")
-set(PROJECT_URL "https://github.com/isri-aist/mc_callm")
+set(PROJECT_URL "https://github.com/isri-aist/mc_call_m")
 
 project(
   ${PROJECT_NAME}
